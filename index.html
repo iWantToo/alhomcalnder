@@ -148,6 +148,12 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
 .bk button{flex:1;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:.82rem;cursor:pointer}
 .syncbar{margin-top:12px;text-align:center;font-size:.82rem;color:var(--muted);line-height:1.7}
 .syncbar button{margin-top:6px;padding:9px 14px;border:none;border-radius:8px;background:var(--green);color:#fff;font-size:.88rem;cursor:pointer}
+.treebox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.treebox svg{display:block;margin:0 auto;max-width:380px}
+.tmeta{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.tmeta b{font-size:.95rem}
+.tmeta small{color:var(--muted);font-size:.75rem}
+.tmsg{font-size:.82rem;line-height:1.7;margin-top:6px}
 </style>
 </head>
 <body>
@@ -159,6 +165,8 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
   </div>
 
   <div class="selfmsg" id="selfMsg" hidden></div>
+
+  <div class="treebox" id="tree"></div>
 
   <div class="daily" id="daily"></div>
 
@@ -505,7 +513,7 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
     document.getElementById('bar').style.width=Math.min(100,Math.round(done/denom*100))+'%';
     var pool=s.cur>=7?msgs.high:s.cur>=2?msgs.mid:msgs.start;
     document.getElementById('msg').textContent=pick(pool);
-    renderPanel();renderPhase();renderPlan();renderMsgCard();renderDaily();
+    renderPanel();renderPhase();renderPlan();renderMsgCard();renderDaily();renderTree();
   }
   var PRN=['الفجر','الظهر','العصر','المغرب','العشاء'];
   function isDaily(x){return /^[pqk][0-4]$/.test(x)||x==='am'||x==='pm'||x==='sl'||x==='bud';}
@@ -544,6 +552,64 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
     chip('المصروف',c.b?'التزمت':'لم يُعلَّم',!!c.b,'التزمت '+weekFull(function(x){return x.b===1;})+' من آخر 7 أيام');
     box.appendChild(sm);
     box.appendChild(el('div','dhint','الأرقام الفعلية للمصروف: كل جمعة انقلها من بقايا جيوب الأسبوع إلى ورقة «المتابعة اليومية» في الإكسل.'));
+  }
+  var BUD_START='2026-11-29';
+  function weekStart(d){return addDays(d,-d.getDay());}
+  function dayState(d){
+    var k=keyOf(d);
+    if(d<parseD(walkStart))return null;
+    var v=data[k]||0;
+    if(!(v===1||v===2||v===3))return null;
+    var a=extra[k]||[];
+    if(d>=parseD(BUD_START)&&a.indexOf('bud')<0)return null;
+    for(var i=0;i<habits.length;i++){if(d>=parseD(habits[i].start)&&a.indexOf(habits[i].id)<0)return null;}
+    return v===2?'M':'F';
+  }
+  function renderTree(){
+    var box=document.getElementById('tree');box.innerHTML='';
+    var y=view.y,m=view.m,first=new Date(y,m,1),last=new Date(y,m+1,0);
+    var leaves=[],wk=0,wcur=null,full=0,gold=0;
+    for(var d=weekStart(first);d<=last&&d<=today;d=addDays(d,1)){
+      var ws=keyOf(weekStart(d));
+      if(ws!==wcur){wcur=ws;wk=0;}
+      var st=dayState(d),inM=d.getMonth()===m;
+      if(st){
+        wk++;
+        if(inM){leaves.push(st);full++;}
+        if(wk===5&&inM){leaves.push('G');gold++;}
+      }
+    }
+    var trunk=Math.min(70,16+full*2.2),cx=190,cy=236-trunk-4,w=Math.min(11,4+full/4);
+    var COL={F:'#2f8f5b',M:'#97C459',G:'#E5B055'};
+    var s='<svg viewBox="0 0 380 250" width="100%" role="img" aria-label="شجرة '+months[m]+': '+leaves.length+' ورقة"><line x1="70" y1="238" x2="310" y2="238" style="stroke:var(--line)" stroke-width="1.5"/>';
+    if(!leaves.length){s+='<ellipse cx="190" cy="233" rx="6" ry="4" fill="#8a5a33"/>';}
+    else{s+='<line x1="190" y1="238" x2="190" y2="'+(238-trunk).toFixed(1)+'" stroke="#8a5a33" stroke-width="'+w.toFixed(1)+'" stroke-linecap="round"/>';}
+    leaves.forEach(function(t,k){
+      var a=k*2.39996,r=10*Math.sqrt(k+0.5),x=cx+r*Math.cos(a),yy=cy+0.8*r*Math.sin(a),rot=a*57.2958+90,big=t==='G';
+      s+='<ellipse cx="'+x.toFixed(1)+'" cy="'+yy.toFixed(1)+'" rx="'+(big?8:6.5)+'" ry="'+(big?4.6:3.6)+'" fill="'+COL[t]+'" transform="rotate('+rot.toFixed(0)+' '+x.toFixed(1)+' '+yy.toFixed(1)+')"/>';
+    });
+    s+='</svg>';
+    var hd=document.createElement('div');hd.className='tmeta';
+    var b=document.createElement('b');b.textContent='شجرة '+months[m];
+    var sm=document.createElement('small');sm.textContent=full+' يوم مكتمل'+(gold?' · '+gold+' ذهبية':'');
+    hd.appendChild(b);hd.appendChild(sm);box.appendChild(hd);
+    var holder=document.createElement('div');holder.innerHTML=s;box.appendChild(holder);
+    var msg='';
+    if(y===today.getFullYear()&&m===today.getMonth()){
+      var ts=dayState(today),yd=addDays(today,-1),wc=0;
+      for(var q=weekStart(today);q<=today;q=addDays(q,1)){if(dayState(q))wc++;}
+      if(today<parseD(walkStart)){msg='تبدأ شجرتك مع أول يوم في الخطة.';}
+      else if(ts){msg=((yd>=parseD(walkStart)&&!dayState(yd))?'عدت بعد يوم فائت، وهذا أصعب يوم. ':'')+'يوم مكتمل ✓';}
+      else{
+        var miss=[],tv=data[keyOf(today)]||0,ta=extra[keyOf(today)]||[];
+        if(!(tv===1||tv===2||tv===3))miss.push('المشي');
+        if(today>=parseD(BUD_START)&&ta.indexOf('bud')<0)miss.push('المصروف');
+        habits.forEach(function(h){if(today>=parseD(h.start)&&ta.indexOf(h.id)<0)miss.push(h.name);});
+        msg='ينقص اليوم: '+miss.join('، ');
+      }
+      msg+=' · هذا الأسبوع '+wc+' من 5'+(wc>=5?' ✓ ورقة ذهبية':'');
+    }
+    if(msg){var mm=document.createElement('div');mm.className='tmsg';mm.textContent=msg;box.appendChild(mm);}
   }
   var BK='habit-calendar-v1';
   document.getElementById('bkOut').onclick=function(){
