@@ -146,6 +146,8 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
 .dhint{font-size:.74rem;color:var(--muted);margin-top:8px;line-height:1.7}
 .bk{display:flex;gap:8px;margin-top:12px}
 .bk button{flex:1;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:.82rem;cursor:pointer}
+.syncbar{margin-top:12px;text-align:center;font-size:.82rem;color:var(--muted);line-height:1.7}
+.syncbar button{margin-top:6px;padding:9px 14px;border:none;border-radius:8px;background:var(--green);color:#fff;font-size:.88rem;cursor:pointer}
 </style>
 </head>
 <body>
@@ -211,11 +213,15 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
     <button id="msgSave" type="button">حفظ</button>
     <div id="msgState"></div>
   </details>
+  <div class="syncbar" id="syncBar"></div>
   <div class="bk"><button id="bkOut" type="button">نسخة احتياطية</button><button id="bkIn" type="button">استرجاع</button></div>
   <input id="bkFile" type="file" accept=".json,application/json" hidden>
   <button class="reset" id="reset">مسح كل البيانات</button>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 (function(){
   var KEY='habit-calendar-v1';
@@ -580,6 +586,61 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
     renderPhase();
   };
   render();
+})();
+</script>
+<script>
+(function(){
+  var P='habit-calendar-v1',TS='cal-local-ts';
+  var cfg={apiKey:"AIzaSyDs12okhfh7xh0Wl79RkdXUsHRufLITpjM",authDomain:"alhomcalnder.firebaseapp.com",projectId:"alhomcalnder",storageBucket:"alhomcalnder.firebasestorage.app",messagingSenderId:"777951249545",appId:"1:777951249545:web:e55d70e86341fba30b3258"};
+  var bar=document.getElementById('syncBar'),user=null,timer=null,applying=false;
+  function say(t,btn){
+    bar.innerHTML='';var s=document.createElement('div');s.textContent=t;bar.appendChild(s);
+    if(btn){var b=document.createElement('button');b.type='button';b.textContent=btn[0];b.onclick=btn[1];bar.appendChild(b);}
+  }
+  if(typeof firebase==='undefined'){say('المزامنة غير متاحة الآن (تعذّر تحميل Firebase). بياناتك محفوظة على هذا الجهاز.');return;}
+  firebase.initializeApp(cfg);
+  var auth=firebase.auth(),db=firebase.firestore();
+  var orig=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){
+    orig.call(this,k,v);
+    if(!applying&&this===localStorage&&String(k).indexOf(P)===0){orig.call(localStorage,TS,String(Date.now()));schedule();}
+  };
+  function snap(){var o={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf(P)===0)o[k]=localStorage.getItem(k);}return o;}
+  function localTs(){return +(localStorage.getItem(TS)||0);}
+  function clock(){return new Date().toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'});}
+  function out(){auth.signOut();}
+  function schedule(){if(!user)return;clearTimeout(timer);timer=setTimeout(push,1500);}
+  function push(){
+    if(!user)return;
+    var ts=localTs()||Date.now();
+    db.collection('users').doc(user.uid).set({data:JSON.stringify(snap()),updated:ts}).then(function(){
+      if(!localTs())orig.call(localStorage,TS,String(ts));
+      say('متزامن ✓ '+clock(),['تسجيل الخروج',out]);
+    }).catch(function(){say('تعذّرت المزامنة. بياناتك محفوظة هنا وسنعيد المحاولة عند التغيير القادم.',['إعادة المحاولة',push]);});
+  }
+  function pull(){
+    if(!user)return;
+    db.collection('users').doc(user.uid).get().then(function(d){
+      var r=d.exists?d.data():null;
+      if(r&&r.updated>localTs()){
+        applying=true;
+        try{var o=JSON.parse(r.data);Object.keys(o).forEach(function(k){if(k.indexOf(P)===0)orig.call(localStorage,k,o[k]);});orig.call(localStorage,TS,String(r.updated));}catch(e){}
+        applying=false;location.reload();
+      }else if(!r||r.updated<localTs()){push();}
+      else{say('متزامن ✓ '+clock(),['تسجيل الخروج',out]);}
+    }).catch(function(){say('تعذّر الاتصال بقاعدة البيانات. تأكد من نشر القواعد (Rules) وتفعيل Firestore.',['إعادة المحاولة',pull]);});
+  }
+  function login(){
+    auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function(e){
+      say('تعذّر تسجيل الدخول ('+((e&&e.code)||'')+'). تأكد من إضافة iwanttoo.github.io في Authorized domains، وأن نافذة الدخول غير محجوبة.',['إعادة المحاولة',login]);
+    });
+  }
+  auth.onAuthStateChanged(function(u){
+    user=u;
+    if(u){say('جارٍ المزامنة…');pull();}
+    else{say('سجّل الدخول بحساب جوجل لتُحفظ بياناتك وتفتحها من الجوال والكمبيوتر.',['الدخول بحساب جوجل',login]);}
+  });
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&user)pull();});
 })();
 </script>
 </body>
