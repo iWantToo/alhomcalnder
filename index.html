@@ -133,6 +133,19 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
 .letterbox{margin-bottom:10px;font-size:.82rem}
 .add textarea{width:100%;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:.9rem;font-family:inherit}
 .reset{display:block;margin:12px auto 0;background:none;border:none;color:var(--muted);font-size:.78rem;text-decoration:underline;cursor:pointer}
+.daily{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.prow{display:grid;grid-template-columns:54px repeat(3,1fr);gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.prow .pn{font-weight:700;font-size:.9rem}
+.tg{padding:9px 2px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-size:.78rem;cursor:pointer}
+.tg.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}
+.tg.wide{width:100%;padding:11px;font-size:.88rem}
+.sumrow{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:10px}
+.sumc{border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:.74rem;background:var(--bg);color:var(--muted)}
+.sumc b{display:block;font-size:.95rem;color:var(--ink)}
+.sumc.ok{border-color:var(--green)}
+.dhint{font-size:.74rem;color:var(--muted);margin-top:8px;line-height:1.7}
+.bk{display:flex;gap:8px;margin-top:12px}
+.bk button{flex:1;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:.82rem;cursor:pointer}
 </style>
 </head>
 <body>
@@ -144,6 +157,8 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
   </div>
 
   <div class="selfmsg" id="selfMsg" hidden></div>
+
+  <div class="daily" id="daily"></div>
 
   <div class="stats">
     <div class="stat"><b id="sMonth">0</b><span>أيام هذا الشهر</span></div>
@@ -196,6 +211,8 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
     <button id="msgSave" type="button">حفظ</button>
     <div id="msgState"></div>
   </details>
+  <div class="bk"><button id="bkOut" type="button">نسخة احتياطية</button><button id="bkIn" type="button">استرجاع</button></div>
+  <input id="bkFile" type="file" accept=".json,application/json" hidden>
   <button class="reset" id="reset">مسح كل البيانات</button>
 </div>
 
@@ -261,7 +278,7 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
     var a=extra[keyOf(date)]||[],w='',o='',T=['A','B','C','ex'];
     T.forEach(function(t){if(a.indexOf(t)>-1)w+='<i class="dot '+(t==='ex'?'ex':'t'+t)+'"></i>';});
     if(w)o+='<span class="dots">'+w+'</span>';
-    if(a.some(function(x){return T.indexOf(x)<0;}))o+='<i class="dot hb"></i>';
+    if(a.some(function(x){return T.indexOf(x)<0&&!isDaily(x);}))o+='<i class="dot hb"></i>';
     return o;
   }
   function toggleX(k,id){
@@ -482,13 +499,64 @@ body{background:var(--bg);color:var(--ink);min-height:100vh;padding:14px;display
     document.getElementById('bar').style.width=Math.min(100,Math.round(done/denom*100))+'%';
     var pool=s.cur>=7?msgs.high:s.cur>=2?msgs.mid:msgs.start;
     document.getElementById('msg').textContent=pick(pool);
-    renderPanel();renderPhase();renderPlan();renderMsgCard();
+    renderPanel();renderPhase();renderPlan();renderMsgCard();renderDaily();
   }
+  var PRN=['الفجر','الظهر','العصر','المغرب','العشاء'];
+  function isDaily(x){return /^[pqk][0-4]$/.test(x)||x==='am'||x==='pm'||x==='sl'||x==='bud';}
+  function cnt(k){
+    var a=extra[k]||[],r={p:0,q:0,k:0,b:a.indexOf('bud')>-1?1:0};
+    for(var i=0;i<5;i++){if(a.indexOf('p'+i)>-1)r.p++;if(a.indexOf('q'+i)>-1)r.q++;if(a.indexOf('k'+i)>-1)r.k++;}
+    ['am','pm','sl'].forEach(function(x){if(a.indexOf(x)>-1)r.k++;});
+    return r;
+  }
+  function weekFull(f){var n=0;for(var i=0;i<7;i++){if(f(cnt(keyOf(addDays(today,-i)))))n++;}return n;}
+  function renderDaily(){
+    var box=document.getElementById('daily');box.innerHTML='';
+    var k=keyOf(panelDate),isT=panelDate.getTime()===today.getTime(),c=cnt(k),cur=extra[k]||[];
+    function el(t,cl,x){var e=document.createElement(t);if(cl)e.className=cl;if(x!==undefined)e.textContent=x;return e;}
+    function tg(id,txt,cl){var b=el('button','tg'+(cl?' '+cl:'')+(cur.indexOf(id)>-1?' on':''),txt);b.type='button';b.onclick=function(){toggleX(k,id);};return b;}
+    var hd=el('div','pnav');
+    var nx=el('button','','›');nx.type='button';nx.onclick=function(){var n=addDays(panelDate,1);if(n<=today){panelDate=n;render();}};
+    var pv=el('button','','‹');pv.type='button';pv.onclick=function(){panelDate=addDays(panelDate,-1);render();};
+    hd.appendChild(nx);hd.appendChild(el('b','',(isT?'اليوم · ':'')+days[panelDate.getDay()]+' '+fmtShort(panelDate)));hd.appendChild(pv);
+    box.appendChild(hd);
+    PRN.forEach(function(n,i){
+      var r=el('div','prow');r.appendChild(el('span','pn',n));
+      r.appendChild(tg('p'+i,'جماعة'));r.appendChild(tg('q'+i,'8 صفحات'));r.appendChild(tg('k'+i,'أذكار'));
+      box.appendChild(r);
+    });
+    var ra=el('div','prow');ra.appendChild(el('span','pn','الأذكار'));
+    ra.appendChild(tg('am','الصباح'));ra.appendChild(tg('pm','المساء'));ra.appendChild(tg('sl','النوم'));
+    box.appendChild(ra);
+    var rb=el('div','prow');rb.style.display='block';rb.appendChild(tg('bud','التزمت بمصروف اليوم (20 ريال)','wide'));
+    box.appendChild(rb);
+    var sm=el('div','sumrow');
+    function chip(t,v,ok,w){var d=el('div','sumc'+(ok?' ok':''));d.appendChild(el('span','',t));d.appendChild(el('b','',v));d.appendChild(el('span','',w));sm.appendChild(d);}
+    chip('الصلاة جماعة',c.p+' / 5',c.p===5,'مكتمل '+weekFull(function(x){return x.p===5;})+' من آخر 7 أيام');
+    chip('الورد',(c.q*8)+' / 40 صفحة',c.q===5,'مكتمل '+weekFull(function(x){return x.q===5;})+' من آخر 7 أيام');
+    chip('الأذكار',c.k+' / 8',c.k===8,'مكتمل '+weekFull(function(x){return x.k===8;})+' من آخر 7 أيام');
+    chip('المصروف',c.b?'التزمت':'لم يُعلَّم',!!c.b,'التزمت '+weekFull(function(x){return x.b===1;})+' من آخر 7 أيام');
+    box.appendChild(sm);
+    box.appendChild(el('div','dhint','الأرقام الفعلية للمصروف: كل جمعة انقلها من بقايا جيوب الأسبوع إلى ورقة «المتابعة اليومية» في الإكسل.'));
+  }
+  var BK='habit-calendar-v1';
+  document.getElementById('bkOut').onclick=function(){
+    var o={};try{for(var i=0;i<localStorage.length;i++){var kk=localStorage.key(i);if(kk.indexOf(BK)===0)o[kk]=localStorage.getItem(kk);}}catch(e){}
+    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));
+    a.download='calendar-backup-'+keyOf(today)+'.json';document.body.appendChild(a);a.click();a.remove();
+  };
+  document.getElementById('bkIn').onclick=function(){document.getElementById('bkFile').click();};
+  document.getElementById('bkFile').onchange=function(ev){
+    var f=ev.target.files[0];if(!f)return;var r=new FileReader();
+    r.onload=function(){try{var o=JSON.parse(r.result);if(!confirm('سيستبدل هذا بياناتك الحالية. متابعة؟'))return;
+      Object.keys(o).forEach(function(kk){if(kk.indexOf(BK)===0)localStorage.setItem(kk,o[kk]);});location.reload();}catch(e){alert('الملف غير صالح');}};
+    r.readAsText(f);
+  };
   document.getElementById('prev').onclick=function(){view.m--;if(view.m<0){view.m=11;view.y--;}render();};
   document.getElementById('next').onclick=function(){view.m++;if(view.m>11){view.m=0;view.y++;}render();};
   document.getElementById('reset').onclick=function(){if(confirm('هل تريد مسح كل العلامات؟')){Object.keys(data).forEach(function(k){data[k]=0;stamps[k]=Date.now();});persist();render();}};
-  document.getElementById('pPrev').onclick=function(){panelDate=new Date(panelDate.getFullYear(),panelDate.getMonth(),panelDate.getDate()-1);renderPanel();};
-  document.getElementById('pNext').onclick=function(){var n=new Date(panelDate.getFullYear(),panelDate.getMonth(),panelDate.getDate()+1);if(n<=today){panelDate=n;renderPanel();}};
+  document.getElementById('pPrev').onclick=function(){panelDate=new Date(panelDate.getFullYear(),panelDate.getMonth(),panelDate.getDate()-1);renderPanel();renderDaily();};
+  document.getElementById('pNext').onclick=function(){var n=new Date(panelDate.getFullYear(),panelDate.getMonth(),panelDate.getDate()+1);if(n<=today){panelDate=n;renderPanel();renderDaily();}};
   document.getElementById('hAdd').onclick=function(){
     var nm=document.getElementById('hName').value.trim(),dt=document.getElementById('hDate').value;
     if(!nm||!dt)return;
